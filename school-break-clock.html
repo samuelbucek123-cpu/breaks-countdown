@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock and school break countdown</title>
+<meta name="claude:search" content="A clock with analog and digital time, for Czechia or Slovakia. It counts down to Slovak school holidays in 2026/2027 and 2027/2028 and Czech ones in 2026/2027. A menu picks the region or district for spring break, and a button switches between 12-hour and 24-hour time.">
+<style>
+/* layout: one centered column, dial above readout */
+:root{--bg:#eef1f5;--face:#fff;--ink:#17233b;--muted:#5a6478;--accent:#a86f12;--font:"Jost",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1424;--face:#16213a;--ink:#eef1f7;--muted:#9aa6bf;--accent:#e8b04b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1424;--face:#16213a;--ink:#eef1f7;--muted:#9aa6bf;--accent:#e8b04b;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font)}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;box-sizing:border-box;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<style>#pick{width:min(100%,30rem)}#pick label{display:block;font-size:1.25rem}[hidden]{display:none!important}#clock{display:contents}</style>
+<div id="pick"><label for="country">Choose your country of origin</label><select id="country"><option value="">Select a country…</option></select></div>
+<div id="clock" hidden>
+<style>
+svg{width:min(70vw,38vh,320px);height:auto}
+.hand{stroke:var(--ink);stroke-linecap:round}
+#time{font-size:clamp(2.6rem,11vw,4.5rem);font-weight:300;font-variant-numeric:tabular-nums;line-height:1.1}
+#date,#day{margin:0}#day{color:var(--muted)}
+button{font:500 1rem var(--font);color:var(--ink);background:var(--face);border:1px solid var(--muted);border-radius:99px;padding:8px 18px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+<svg viewBox="-100 -100 200 200" role="img" aria-label="Analog clock">
+<circle r="97" fill="var(--face)" stroke="var(--ink)" stroke-width="2"/>
+<g id="marks" stroke="var(--ink)" fill="var(--ink)" font-size="13" text-anchor="middle"></g>
+<line id="h" class="hand" y1="8" y2="-46" stroke-width="5"/>
+<line id="m" class="hand" y1="10" y2="-68" stroke-width="3.2"/>
+<g id="s"><line y1="18" y2="-78" stroke="var(--accent)" stroke-width="1.4"/></g>
+<circle r="4" fill="var(--accent)"/>
+</svg>
+<div id="time"></div>
+<p id="date"></p>
+<p id="day"></p>
+<button id="fmt" type="button"></button>
+<style>
+#breaks{width:min(100%,30rem);text-align:left;margin-top:16px}
+#breaks label{display:block;color:var(--muted)}
+#pick select,#breaks select{font:400 1rem var(--font);color:var(--ink);background:var(--face);border:1px solid var(--muted);border-radius:8px;padding:8px;width:100%;margin:4px 0 16px}
+#next{background:var(--face);border-radius:12px;padding:16px;border-left:6px solid var(--accent)}
+#next p{margin:0}#left{font-size:clamp(1.5rem,7vw,2.2rem);font-variant-numeric:tabular-nums}
+#list{list-style:none;padding:0;margin:8px 0}
+#list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--muted) 30%,transparent)}
+#list small,.note{display:block;color:var(--muted)}#list b{font-weight:500;white-space:nowrap}
+</style>
+<section id="breaks">
+<label for="region"><span id="rlabel">Region</span></label>
+<select id="region">
+<option value="w">Bratislava, Trnava, Nitra</option>
+<option value="c">Banská Bystrica, Žilina, Trenčín</option>
+<option value="e">Košice, Prešov</option>
+</select>
+<div id="next" hidden><p id="what"></p><p id="left"></p><p id="when" class="note"></p></div>
+<ul id="list"></ul>
+<p class="note" id="src">Dates from the Slovak Ministry of Education, school years 2026/2027 and 2027/2028. Countdowns run to midnight at the start of the first day off.</p>
+</section>
+<p id="none" class="note" hidden></p>
+</div>
+<style>
+/* small window: widget view */
+@media (max-width:480px) and (max-height:560px){
+main{gap:4px;padding:8px}svg{width:min(60vw,40vh)}#time{font-size:2rem}
+#clock:not([hidden])~*,#pick:has(+#clock:not([hidden])),#fmt,#day,#src,#none{display:none!important}
+#breaks{margin:0;text-align:center}#next{padding:6px 10px}#left{font-size:1.1rem}}
+</style>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+let marks='';
+for(let i=0;i<60;i++){const big=i%5===0;marks+=`<line y1="-92" y2="-${big?85:89}" stroke-width="${big?2:.7}" transform="rotate(${i*6})"/>`}
+for(let n=1;n<=12;n++){const a=n*Math.PI/6;marks+=`<text stroke="none" x="${73*Math.sin(a)}" y="${-73*Math.cos(a)+4.5}">${n}</text>`}
+$('marks').innerHTML=marks;
+let h12=false;try{h12=localStorage.getItem('h12')==='1'}catch(e){}
+const spring={w:['2027-03-01','2027-03-05','2028-02-28','2028-03-03'],c:['2027-02-15','2027-02-19','2028-03-06','2028-03-10'],e:['2027-02-22','2027-02-26','2028-02-21','2028-02-25']};
+const day=t=>{const[y,m,d]=t.split('-').map(Number);return new Date(y,m-1,d)};
+const utc=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5;
+const nice=d=>d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const plural=n=>n+(n===1?' day':' days');
+const czWeeks=[["02-01","02-07",["Česká Lípa","Jablonec nad Nisou","Liberec","Semily","Havlíčkův Brod","Jihlava","Pelhřimov","Třebíč","Žďár nad Sázavou","Kladno","Kolín","Kutná Hora","Písek","Náchod","Bruntál"]],["02-08","02-14",["Mladá Boleslav","Příbram","Tábor","Prachatice","Strakonice","Ústí nad Labem","Chomutov","Most","Jičín","Rychnov nad Kněžnou","Olomouc","Šumperk","Opava","Jeseník"]],["02-15","02-21",["Benešov","Beroun","Rokycany","České Budějovice","Český Krumlov","Klatovy","Trutnov","Pardubice","Chrudim","Svitavy","Ústí nad Orlicí","Ostrava-město","Prostějov"]],["02-22","02-28",["Praha 1 až 5","Blansko","Brno-město","Brno-venkov","Břeclav","Hodonín","Vyškov","Znojmo","Domažlice","Tachov","Louny","Karviná"]],["03-01","03-07",["Praha 6 až 10","Cheb","Karlovy Vary","Sokolov","Nymburk","Jindřichův Hradec","Litoměřice","Děčín","Přerov","Frýdek-Místek"]],["03-08","03-14",["Kroměříž","Uherské Hradiště","Vsetín","Zlín","Praha-východ","Praha-západ","Mělník","Rakovník","Plzeň-město","Plzeň-sever","Plzeň-jih","Hradec Králové","Teplice","Nový Jičín"]]];
+const skRegions=[...$('region').options].map(o=>[o.value,o.text]);
+const czDistricts=czWeeks.flatMap((w,i)=>w[2].map(n=>[String(i),n])).sort((a,b)=>a[1].localeCompare(b[1],'cs'));
+let district='';try{district=localStorage.getItem('district')||''}catch(e){}
+const isCz=()=>zone==='Europe/Prague';
+function fillRegions(){
+  const cz=isCz();
+  $('region').replaceChildren(...(cz?[['','Choose your district…'],...czDistricts.map(([,n])=>[n,n])]:skRegions).map(([v,t])=>new Option(t,v)));
+  $('region').value=cz?district:region;
+  if(cz&&!czDistricts.some(d=>d[1]===district))$('region').value=district='';
+  $('rlabel').textContent=cz?'District of your school (changes spring break)':'Region (changes spring break)';
+  $('src').textContent=(cz?'Dates from the Czech Ministry of Education, school year 2026/2027.':'Dates from the Slovak Ministry of Education, school years 2026/2027 and 2027/2028.')+' Countdowns run to midnight at the start of the first day off.';
+  shown='';
+}
+function czBreaks(){
+  const d=czDistricts.find(x=>x[1]===district),w=d&&czWeeks[d[0]];
+  return[['Christmas break','2026-12-23','2027-01-03'],['Half-year break','2027-01-29','2027-01-29'],...(w?[['Spring break','2027-'+w[0],'2027-'+w[1]]]:[]),['Easter break','2027-03-25','2027-03-25'],['Summer holidays','2027-07-01','2027-08-31']];
+}
+let region='w';try{const v=localStorage.getItem('region');if(spring[v])region=v}catch(e){}
+$('region').value=region;
+let shown='';
+function breaks(now){
+  const sp=spring[region];
+  const all=(isCz()?czBreaks():[['Christmas break','2026-12-23','2027-01-07'],['Half-year break','2027-02-01','2027-02-01'],['Spring break',sp[0],sp[1]],['Easter break','2027-03-25','2027-03-30'],['Summer holidays','2027-07-01','2027-08-31'],['Autumn break','2027-10-28','2027-10-29'],['Christmas break','2027-12-23','2028-01-07'],['Half-year break','2028-02-04','2028-02-04'],['Spring break',sp[2],sp[3]],['Easter break','2028-04-13','2028-04-18'],['Summer holidays','2028-07-03','2028-09-01']])
+    .map(([name,a,b])=>({name,a:day(a),b:day(b)})).filter(x=>utc(x.b)>=utc(now));
+  const nx=all.find(x=>x.a>now);
+  $('next').hidden=!nx;
+  if(nx){
+    let t=Math.floor((nx.a-now)/1000);const dd=Math.floor(t/86400),hh=Math.floor(t%86400/3600),mm=Math.floor(t%3600/60);
+    $('what').textContent='Next: '+nx.name;
+    $('left').textContent=`${plural(dd)} ${hh} h ${mm} min ${t%60} s`;
+    $('when').textContent=+nx.a===+nx.b?nice(nx.a):nice(nx.a)+' to '+nice(nx.b);
+  }
+  const key=zone+region+district+utc(now);if(key===shown)return;shown=key;
+  $('list').innerHTML=all.map(x=>{const on=x.a<=now,n=utc(x.a)-utc(now);
+    const range=+x.a===+x.b?nice(x.a):nice(x.a)+' to '+nice(x.b);
+    return `<li><span>${x.name}<small>${range}</small></span><b>${on?'On now, '+plural(utc(x.b)-utc(now)+1)+' left':'in '+plural(n)}</b></li>`}).join('')||'<li>No more dates on this page. Ask for the next school year to be added.</li>';
+}
+$('region').onchange=e=>{const v=e.target.value;if(isCz())district=v;else region=v;
+  try{localStorage.setItem(isCz()?'district':'region',v)}catch(x){}breaks(wall())};
+const zones=[["Czechia","Europe/Prague"],["Slovakia","Europe/Bratislava"]];
+for(const[n,tz]of zones)$('country').add(new Option(n,tz));
+let zone='';try{zone=localStorage.getItem('zone')||''}catch(e){}
+$('country').value=zone;zone=$('country').value;
+let fmt;
+function setZone(){
+  $('clock').hidden=!zone;if(!zone)return;
+  try{fmt=new Intl.DateTimeFormat('en-US',{timeZone:zone,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'})}
+  catch(e){fmt=null}
+  $('breaks').hidden=false;$('none').hidden=!!fmt;
+  $('none').textContent='This browser does not know that time zone, so the clock shows your device time.';
+  fillRegions();
+}
+function wall(){
+  const n=new Date();if(!fmt)return n;
+  const p={};for(const x of fmt.formatToParts(n))p[x.type]=+x.value;
+  return new Date(p.year,p.month-1,p.day,p.hour%24,p.minute,p.second);
+}
+$('country').onchange=e=>{zone=e.target.value;try{localStorage.setItem('zone',zone)}catch(x){}setZone();if(zone)draw()};
+setZone();
+function draw(){
+  const d=wall(),s=d.getSeconds(),m=d.getMinutes()+s/60,h=d.getHours()%12+m/60;
+  $('h').setAttribute('transform',`rotate(${h*30})`);
+  $('m').setAttribute('transform',`rotate(${m*6})`);
+  $('s').setAttribute('transform',`rotate(${s*6})`);
+  $('time').textContent=d.toLocaleTimeString('en-GB',{hourCycle:h12?'h12':'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  $('date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const y=d.getFullYear(),n=(Date.UTC(y,d.getMonth(),d.getDate())-Date.UTC(y,0,0))/864e5,len=(Date.UTC(y+1,0,1)-Date.UTC(y,0,1))/864e5;
+  $('day').textContent=`Day ${n} of ${len}`;
+  breaks(d);
+  $('fmt').textContent=h12?'Switch to 24-hour':'Switch to 12-hour';
+}
+$('fmt').onclick=()=>{h12=!h12;try{localStorage.setItem('h12',h12?'1':'0')}catch(e){}draw()};
+function tick(){draw();setTimeout(tick,1000-Date.now()%1000)}
+tick();
+</script>
+</body>
+</html>
